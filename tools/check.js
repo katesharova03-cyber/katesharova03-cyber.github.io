@@ -8,16 +8,19 @@ const run = f => vm.runInContext(fs.readFileSync(path.join(root, f), "utf8"), ct
 let bad = [];
 try {
   run("data/base.js"); run("data/lessons.js"); run("data/sync.js");
+  const top = vm.runInContext("typeof SPEAKOUT_TOP==='string'?SPEAKOUT_TOP:''", ctx);
+  if (!top) bad.push("Нет SPEAKOUT_TOP в data/lessons.js");
   const files = vm.runInContext("LESSON_FILES", ctx);
-  const dateRe = /^\d{4}-\d{2}-\d{2}\.js$/;
+  const dateRe = /^(speakout-)?\d{4}-\d{2}-\d{2}\.js$/;
   files.forEach(f => {
-    if (!dateRe.test(f)) bad.push("Имя файла урока не ГГГГ-ММ-ДД.js: " + f);
+    if (!dateRe.test(f)) bad.push("Имя файла урока не ГГГГ-ММ-ДД.js / speakout-ГГГГ-ММ-ДД.js: " + f);
     if (!fs.existsSync(path.join(root, "data", f))) bad.push("Нет файла data/" + f);
     else run("data/" + f);
   });
   const last = vm.runInContext("LAST_CLASS", ctx);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(last)) bad.push("LAST_CLASS не в формате ГГГГ-ММ-ДД");
-  if (files.length && files[files.length - 1].slice(0, 10) > last) bad.push("LAST_CLASS раньше последнего файла урока");
+  const classFiles = files.filter(f => !f.startsWith("speakout-"));
+  if (classFiles.length && classFiles[classFiles.length - 1].slice(0, 10) > last) bad.push("LAST_CLASS раньше последнего файла урока");
   const { TOPICS, EX, DICT } = vm.runInContext("({TOPICS,EX,DICT})", ctx);
   const tids = new Set(), ids = new Set();
   TOPICS.forEach(t => { if (tids.has(t.id)) bad.push("Повтор темы " + t.id); tids.add(t.id); if (!t.ru || !t.rule) bad.push("Тема без ru/rule: " + t.id); });
@@ -32,7 +35,7 @@ try {
     if (e.k === "type" && !(Array.isArray(e.a) && e.a.length)) bad.push(e.id + ": у type a должен быть массивом");
     if (e.k === "cloze" && !/\[\[.+?\|.+?\]\]/.test(e.s || "")) bad.push(e.id + ": у cloze нет [[ответ|подсказка]]");
     if (e.k === "drag" && !(Array.isArray(e.a) && e.a.every(x => e.bank.includes(x)) && (e.q.match(/___/g) || []).length === e.a.length)) bad.push(e.id + ": drag — ответы/пропуски не сходятся");
-    if (e.k === "fix" && !(e.s || "").includes(e.bad)) bad.push(e.id + ": fix — bad не найден в s");
+    if (e.k === "fix" && !(e.s || "").split(" ").some(t => t.replace(/[.,!?]/g, "") === e.bad)) bad.push(e.id + ": fix — bad должен быть одним словом из s");
     if ((e.k === "match" || e.k === "pic") && !(Array.isArray(e.p) && e.p.length >= 2)) bad.push(e.id + ": match/pic без пар");
   });
   const words = new Set();

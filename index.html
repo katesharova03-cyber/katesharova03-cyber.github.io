@@ -66,6 +66,19 @@ section[hidden]{display:none}
 .chip.done{background:var(--leafSoft);color:var(--leaf)}
 .chip.gap{background:var(--badSoft);color:var(--bad)}
 .chip.go{background:var(--tealSoft);color:var(--ink)}
+.ferts{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.fert{text-align:left;border:1px solid var(--line);background:var(--card);border-radius:18px;padding:14px 16px;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:start;min-height:96px;position:relative}
+.fert:hover{border-color:var(--leaf)}
+.fert .ic{font-size:30px;line-height:1;grid-row:span 2}
+.fert b{font-family:Rubik,sans-serif;font-weight:600;font-size:17px;line-height:1.2}
+.fert .d{font-size:14px;color:var(--muted);line-height:1.35}
+.fert.did::after{content:"✓ сегодня уже было";grid-column:2;font-size:13px;font-weight:800;color:var(--leaf)}
+.fert[disabled]{opacity:.45;cursor:default}
+.fday{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fday .dot{font-size:20px}
+.fertpop{font-size:56px;animation:pop .9s ease-out}
+@keyframes pop{0%{transform:scale(.2) rotate(-20deg);opacity:0}60%{transform:scale(1.25) rotate(8deg);opacity:1}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.fertpop{animation:none}}
 /* lesson */
 .lesson{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto}
 .lesson[hidden]{display:none}
@@ -228,6 +241,10 @@ textarea{width:100%;min-height:80px;border:2px solid var(--line);border-radius:1
    </div>
   </div>
   <div id="bkBox" hidden></div>
+  <h2 style="margin-top:28px">Удобрения для сада</h2>
+  <p class="muted" style="margin:4px 0 0">Короткие занятия на 2–3 минуты. Каждое подкармливает сад: над цветами появляются капли, пчёлки и бабочки.</p>
+  <div class="ferts" id="ferts"></div>
+  <div class="fday small muted" id="fertToday"></div>
   <h2 style="margin-top:28px">Темы из уроков</h2>
   <p class="muted" style="margin:4px 0 0">Нажмите на тему: сначала короткое правило, потом упражнения.</p>
   <div class="topics" id="topics"></div>
@@ -322,7 +339,8 @@ function mergeSt(d){
  const log=uni(d.log,st.log,l=>[l.id,l.given,l.d].join("|")).sort(byD);
  const words=uni(st.words,d.words,w=>String(w.w).toLowerCase());
  const bk=[st.bk,d.bk].filter(Boolean).sort().pop();
- return Object.assign({},st,{ex,sessions,log,words,bk});
+ const fz=Object.assign({},d.fz||{});Object.keys(st.fz||{}).forEach(k=>{fz[k]=[...new Set([...(fz[k]||[]),...st.fz[k]])]});
+ return Object.assign({},st,{ex,sessions,log,words,bk,fz});
 }
 const bkDue=()=>!(cloudOn()&&cloudState==="ok")&&st.sessions.length>0&&(!st.bk||(Date.now()-new Date(st.bk).getTime())>=4*864e5);
 async function backupNow(msg,area){
@@ -372,13 +390,15 @@ function drawGarden(){
   else s+=`<ellipse cx="${x}" cy="${top}" rx="5" ry="8" fill="${col}"/>`;
   s+=`</g>`;
  });
+ const vis=fertWeek();
+ vis.forEach((f,i)=>{const x=W*((i*0.37+0.13)%1),y=16+((i*53)%Math.max(30,H-120));s+=`<text x="${x}" y="${y}" font-size="20" opacity=".95"><title>${esc(FERT_BY[f.id]?FERT_BY[f.id].ru:"")}, ${fmtDate(f.d)}</title>${FERT_BY[f.id]?FERT_BY[f.id].bug:"✨"}</text>`});
  gsvg.innerHTML=s;
 }
 const gro=new ResizeObserver(drawGarden);gro.observe(gsvg);
 
 /* ========================= ГЛАВНАЯ ========================= */
 function renderHome(){
- $("#topics").innerHTML=TOPICS.map(t=>{const s=topicStats(t.id);return `<button class="topic" data-topic="${t.id}"><b>${esc(t.ru)}</b><span class="en">${esc(t.en)} · ${s.n} заданий</span><div class="meter"><i style="width:${Math.round(s.m*100)}%"></i></div><span><span class="chip ${STATUS[s.status][1]}">${STATUS[s.status][0]}</span>${isNew(t)&&s.status==="new"?' <span class="chip newc">новое</span>':""}</span></button>`}).join("");
+ $("#topics").innerHTML=TOPICS.map(t=>{const s=topicStats(t.id);return `<button class="topic" data-topic="${t.id}"><b>${esc(t.ru)}</b><span class="en">${esc(t.en)} · ${s.n} заданий</span><div class="meter"><i style="width:${Math.round(s.m*100)}%"></i></div><span><span class="chip ${STATUS[s.status][1]}">${STATUS[s.status][0]}</span>${isNew(t)&&s.status==="new"?' <span class="chip newc">новое</span>':""}${t.book?' <span class="chip">📘 учебник</span>':""}</span></button>`}).join("");
  const m=mistakes().length;
  $("#revTxt").textContent=m?`Сейчас ${m} ${plural(m,"задание","задания","заданий")} с ошибкой ждут повторения.`:"Ошибок пока нет — отлично! Они появятся здесь, если что-то не получится.";
  $("#goRev").disabled=!m;
@@ -386,6 +406,7 @@ function renderHome(){
  const last=st.sessions[st.sessions.length-1];
  $("#sub").textContent=(last?`Последнее занятие: ${fmtDate(last.d)}. Серия: ${streak()} ${plural(streak(),"день","дня","дней")} подряд. `:"Ваш сад английского. Каждый цветок — тема из уроков. ")+`Задания по урокам до ${fmtDate(LAST_CLASS)}.`;
  renderBk();
+ renderFerts();
  drawGarden();
 }
 function isNew(t){return t.added&&(Date.now()-new Date(t.added).getTime())<21*864e5}
@@ -481,6 +502,56 @@ function renderDict(){
 
 /* ========================= ЗАНЯТИЕ ========================= */
 let S=null;
+/* ===================== УДОБРЕНИЯ: короткие занятия ===================== */
+const FERT=[
+ {id:"water",ic:"💧",bug:"💧",ru:"Полив",done:"Сад полит!",d:()=>"5 заданий, которые вы давно не повторяли."},
+ {id:"feed",ic:"🌿",bug:"🦋",ru:"Подкормка",done:"Цветок подкормлен!",d:()=>{const t=weakTopic();return t?`5 заданий по теме, которой нужна помощь: «${t.ru}».`:"5 заданий по одной теме."}},
+ {id:"sprout",ic:"🌱",bug:"🌼",ru:"Новый росток",done:"Посажен новый росток!",d:()=>{const n=EX.filter(e=>!st.ex[e.id]).length;return n?`5 заданий, которых вы ещё не видели. Осталось новых: ${n}.`:"Новых заданий пока нет — все уже пройдены!"}},
+ {id:"bees",ic:"🐝",bug:"🐝",ru:"Слова-пчёлки",done:"Пчёлки прилетели!",d:()=>"8 слов из ваших уроков: перевод туда и обратно."},
+ {id:"blitz",ic:"⚡",bug:"✨",ru:"Блиц за минуту",done:"Молния! Сад зарядился.",d:()=>"Быстрые вопросы с выбором ответа. Сколько успеете за 60 секунд?"},
+ {id:"book",ic:"📘",bug:"🐞",ru:"Квиз по учебнику",done:"Божья коровка в саду!",d:()=>{const b=bookTopics();return b.length?`5 вопросов по Speakout: ${b.map(t=>t.book.replace("Speakout A2 · ","")).join(", ")}.`:"Задания по учебнику скоро появятся."}}
+];
+const FERT_BY=Object.fromEntries(FERT.map(f=>[f.id,f]));
+const bookTopics=()=>TOPICS.filter(t=>t.book);
+function weakTopic(){
+ const s=TOPICS.map(t=>Object.assign({t},topicStats(t.id))).filter(x=>x.n);
+ const seen=s.filter(x=>x.seen).sort((a,b)=>(b.gap/b.n-a.gap/a.n)||(a.m-b.m));
+ const pick=seen.find(x=>x.status!=="done")||s.find(x=>!x.seen)||seen[0];
+ return pick?pick.t:null;
+}
+function fertWeek(){const out=[];const d=new Date();for(let i=0;i<7;i++){const k=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");(st.fz&&st.fz[k]||[]).forEach(id=>out.push({id,d:k}));d.setDate(d.getDate()-1)}return out.slice(0,12)}
+function renderFerts(){
+ const box=$("#ferts");if(!box)return;const td=(st.fz&&st.fz[today()])||[];
+ box.innerHTML=FERT.map(f=>{const dis=(f.id==="sprout"&&!EX.some(e=>!st.ex[e.id]))||(f.id==="book"&&!bookTopics().length);
+  return `<button class="fert${td.includes(f.id)?" did":""}" data-fert="${f.id}"${dis?" disabled":""}><span class="ic" aria-hidden="true">${f.ic}</span><b>${esc(f.ru)}</b><span class="d">${esc(f.d())}</span></button>`}).join("");
+ const w=fertWeek().length;
+ $("#fertToday").innerHTML=td.length?`<span>Сегодня сад подкормлен:</span>${td.map(id=>`<span class="dot" title="${esc(FERT_BY[id].ru)}">${FERT_BY[id].ic}</span>`).join("")}<span>· за неделю: ${w}</span>`:(w?`За неделю сад подкормили ${w} ${plural(w,"раз","раза","раз")}. Сегодня ещё нет — выберите любое удобрение.`:"");
+}
+function vocabItems(n){
+ const pool=shuffle(DICT.filter(d=>d.ru&&d.w));const out=[];
+ const short=t=>String(t).split(/[;,(]/)[0].trim();
+ pool.slice(0,n).forEach((d,i)=>{
+  const others=shuffle(pool.filter(x=>x!==d&&short(x.ru)!==short(d.ru))).slice(0,3);
+  if(i%2===0){const o=shuffle([short(d.ru),...others.map(x=>short(x.ru))]);
+   out.push({id:"gen_w_"+d.w,gen:true,t:"vocab",k:"choice",q:`Что значит «${d.w}»?`,o,a:short(d.ru),why:`${d.w} — ${d.ru}. Например: ${d.ex&&d.ex[0]||""}`,w:{}})}
+  else{const o=shuffle([d.w,...others.map(x=>x.w)]);
+   out.push({id:"gen_r_"+d.w,gen:true,t:"vocab",k:"choice",q:`Как сказать по-английски: «${short(d.ru)}»?`,o,a:d.w,why:`«${short(d.ru)}» — ${d.w}. Например: ${d.ex&&d.ex[0]||""}`,w:{}})}
+ });
+ return out;
+}
+function startFert(id){
+ const f=FERT_BY[id];let list=[],extra={};
+ const oldest=EX.filter(e=>st.ex[e.id]).sort((a,b)=>(st.ex[a.id].at||0)-(st.ex[b.id].at||0));
+ if(id==="water"){list=shuffle([...mistakes().slice(0,2),...oldest.slice(0,8)]).filter((e,i,a)=>a.indexOf(e)===i).slice(0,5);if(list.length<5)list=list.concat(shuffle(EX.filter(e=>!list.includes(e))).slice(0,5-list.length))}
+ else if(id==="feed"){const t=weakTopic();if(!t)return;const all=EX.filter(e=>e.t===t.id);list=[...shuffle(all.filter(e=>!(st.ex[e.id]&&st.ex[e.id].last))),...shuffle(all.filter(e=>st.ex[e.id]&&st.ex[e.id].last))].slice(0,5);extra.title=f.ic+" Подкормка: "+t.ru}
+ else if(id==="sprout"){const un=EX.filter(e=>!st.ex[e.id]);const byT={};un.forEach(e=>(byT[e.t]=byT[e.t]||[]).push(e));const ts=shuffle(Object.keys(byT));list=[];for(let k=0;list.length<5&&k<10;k++)ts.forEach(t=>{const x=byT[t].shift();if(x&&list.length<5)list.push(x)})}
+ else if(id==="bees"){list=vocabItems(8)}
+ else if(id==="blitz"){list=shuffle(EX.filter(e=>e.k==="choice"&&!e.ru)).slice(0,40);extra={secs:60,end:Date.now()+60000}}
+ else if(id==="book"){const ids=bookTopics().map(t=>t.id);const all=EX.filter(e=>ids.includes(e.t));list=[...shuffle(all.filter(e=>!(st.ex[e.id]&&st.ex[e.id].last))),...shuffle(all)].filter((e,i,a)=>a.indexOf(e)===i).slice(0,5)}
+ openSession(Object.assign({mode:"fert",fert:id,title:f.ic+" "+f.ru,list},extra));
+ if(S&&S.end){S.tm=setInterval(blitzTick,250);blitzTick()}
+}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-fert]");if(b&&!b.disabled)startFert(b.dataset.fert)});
 const KIND={choice:"Выберите ответ",type:"Впишите слово",drag:"Перетащите слова в пропуски",order:"Соберите предложение",fix:"Нажмите на слово с ошибкой",match:"Соедините пары",pic:"Соедините картинку и слово",cloze:"Впишите пропущенные слова"};
 $("#goDay").onclick=()=>startSession("day");
 $("#goRev").onclick=()=>startSession("review");
@@ -502,18 +573,23 @@ function startSession(mode,tid){
   for(const e of [...old,...shuffle(unseen),...shuffle(EX)]){if(pick.length>=10)break;if(!pick.includes(e))pick.push(e)}
   list=shuffle(pick.slice(0,10));title="Занятие дня";
  }
- if(!list.length)return;
- S={mode,tid,title,list,i:0,ok:0,done:0,rule:mode==="topic"};
+ openSession({mode,tid,title,list,rule:mode==="topic"});
+}
+function openSession(o){
+ if(!o.list.length)return;
+ S=Object.assign({i:0,ok:0,done:0},o);
  $("#lesson").hidden=false;document.body.style.overflow="hidden";
  renderStep();
 }
-function setProg(){$("#lprog").style.width=(S.i/S.list.length*100)+"%";$("#lnum").textContent=Math.min(S.i+1,S.list.length)+" / "+S.list.length}
+function blitzTick(){if(!S||!S.end)return;const left=Math.max(0,Math.ceil((S.end-Date.now())/1000));$("#lnum").textContent="⏱ "+left+" с";$("#lprog").style.width=(100-left/S.secs*100)+"%";
+ if(left<=0){clearInterval(S.tm);if($("#fb").hidden&&!S.shown)showResult()}}
+function setProg(){if(S.end)return blitzTick();$("#lprog").style.width=(S.i/S.list.length*100)+"%";$("#lnum").textContent=Math.min(S.i+1,S.list.length)+" / "+S.list.length}
 function renderStep(){
  const B=$("#lbody");$("#fb").hidden=true;B.style.paddingBottom="";
  if(S.rule){const t=topicOf(S.tid);$("#lnum").textContent="правило";$("#lprog").style.width="0";
   B.innerHTML=`<div class="kind">${esc(t.en)}</div><h2>${esc(t.ru)}</h2><div class="rule" style="margin-top:16px">${t.rule}</div><button class="btn" id="rgo" style="margin-top:20px">Начать упражнения</button>`;
   $("#rgo").onclick=()=>{S.rule=false;renderStep()};return}
- if(S.i>=S.list.length)return showResult();
+ if(S.i>=S.list.length||(S.end&&Date.now()>=S.end))return showResult();
  setProg();
  const e=S.list[S.i];S.cur={e,answered:false};
  let h=`<div class="kind">${KIND[e.k]} · ${esc(topicOf(e.t).ru)}</div>`;
@@ -527,6 +603,7 @@ const norm=s=>String(s).toLowerCase().replace(/[’‘`]/g,"'").replace(/can't/g
 function lev(a,b){const d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return d[b.length]}
 
 function record(e,ok,given){
+ if(e.gen){S.done++;if(ok)S.ok++;return}
  const r=st.ex[e.id]||{n:0,good:0,bad:0};r.n++;if(ok)r.good++;else{r.bad++;r.given=given;st.log.push({id:e.id,given,d:today()})}
  r.last=ok;r.at=Date.now();st.ex[e.id]=r;S.done++;if(ok)S.ok++;save();
 }
@@ -536,6 +613,7 @@ function feedback(ok,e,extra){
  $("#fbin").innerHTML=ok?`<h3>${praise[Math.floor(Math.random()*praise.length)]}</h3><p>${esc(e.why)}</p><button class="btn" id="nx">Дальше</button>`
  :`<h3>Не совсем</h3>${e.k==="cloze"?'<p class="small">Правильные ответы — зелёным прямо в тексте выше.</p>':`<p class="right">Правильно: ${esc(correctText(e))}</p>`}${extra?`<p>${esc(extra)}</p>`:""}<p>${esc(e.why)}</p><button class="btn" id="nx">Понятно, дальше</button>`;
  $("#lbody").style.paddingBottom=(fb.offsetHeight+30)+"px";const nx=$("#nx");nx.focus({preventScroll:true});nx.onclick=()=>{S.i++;renderStep()};
+ if(S.end&&ok){const cur=S.cur;setTimeout(()=>{if(S&&S.cur===cur&&!$("#fb").hidden){S.i++;renderStep()}},650)}
 }
 
 const E={
@@ -631,15 +709,18 @@ function dragify(chip,onDrop,onTap){
  chip.addEventListener("keydown",k=>{if(k.key==="Enter"||k.key===" "){k.preventDefault();onTap()}});
 }
 function showResult(){
+ if(S.tm)clearInterval(S.tm);S.shown=true;
  $("#lprog").style.width="100%";$("#lnum").textContent="";
  const p=Math.round(S.ok/Math.max(1,S.done)*100);
- const msg=p>=90?"Блестяще! Цветы в саду подросли.":p>=70?"Хорошая работа! Ещё немного — и тема освоена.":p>=40?"Неплохо! Ошибки сохранены — повторим их.":"Это нормально — так и учатся. Все ошибки ждут вас во вкладке «Ошибки».";
- $("#lbody").innerHTML=`<div class="result stack"><div class="kind">${esc(S.title)}</div><div class="score">${S.ok} из ${S.done}</div><p style="font-size:19px">${msg}</p><h3 style="margin-top:28px">Как вам занятие?</h3><div class="stars" id="stars">${[1,2,3,4,5].map(n=>`<button data-n="${n}" aria-label="${n} из 5">★</button>`).join("")}</div><button class="btn" id="fin" style="margin-top:20px">Сохранить и вернуться</button></div>`;
+ let msg=p>=90?"Блестяще! Цветы в саду подросли.":p>=70?"Хорошая работа! Ещё немного — и тема освоена.":p>=40?"Неплохо! Ошибки сохранены — повторим их.":"Это нормально — так и учатся. Все ошибки ждут вас во вкладке «Ошибки».";
+ if(S.fert==="bees")msg=p>=70?"Отлично знаете слова из уроков!":"Ничего страшного: все эти слова есть во вкладке «Словарь» — с примерами и произношением.";
+ $("#lbody").innerHTML=`<div class="result stack">${S.fert&&S.done?`<div class="fertpop" aria-hidden="true">${FERT_BY[S.fert].ic}</div>`:""}<div class="kind">${esc(S.title)}</div><div class="score">${S.ok} из ${S.done}</div>${S.end?`<p class="muted" style="margin:0">ответов за ${S.secs} секунд</p>`:""}<p style="font-size:19px">${S.fert&&S.done?FERT_BY[S.fert].done+" ":""}${msg}</p><h3 style="margin-top:28px">Как вам занятие?</h3><div class="stars" id="stars">${[1,2,3,4,5].map(n=>`<button data-n="${n}" aria-label="${n} из 5">★</button>`).join("")}</div><button class="btn" id="fin" style="margin-top:20px">Сохранить и вернуться</button></div>`;
  S.r=0;$("#stars").querySelectorAll("button").forEach(b=>b.onclick=()=>{S.r=+b.dataset.n;$("#stars").querySelectorAll("button").forEach(x=>x.classList.toggle("on",+x.dataset.n<=S.r))});
  $("#fin").onclick=()=>finish(false);
 }
 function finish(early){
- if(S&&S.done){st.sessions.push({d:today(),title:S.title,n:S.done,ok:S.ok,r:S.r||0});save()}
+ if(S&&S.tm)clearInterval(S.tm);
+ if(S&&S.done){if(S.fert){st.fz=st.fz||{};const d=today();st.fz[d]=[...new Set([...(st.fz[d]||[]),S.fert])]}st.sessions.push({d:today(),title:S.title,n:S.done,ok:S.ok,r:S.r||0});save()}
  S=null;$("#lesson").hidden=true;$("#fb").hidden=true;document.body.style.overflow="";
  const t=(location.hash||"").slice(1);showTab(["mist","prog","dict"].includes(t)?t:"learn");
 }
