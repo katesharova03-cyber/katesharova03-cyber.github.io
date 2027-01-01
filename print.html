@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Прописи — Maria's English Garden</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#1c2a30;--muted:#5f7076;--line:#e7d9cf;--coral:#e04857;--leaf:#2f8a4d;--bad:#c2410c;--teal:#12444d;--soft:#fff6f1}
+*{box-sizing:border-box}
+body{margin:0;background:#f4efeb;color:var(--ink);font:16px/1.45 Nunito,system-ui,sans-serif}
+h1,h2{font-family:Rubik,Nunito,sans-serif;margin:0;line-height:1.15}
+button,select,input{font:inherit}
+.bar{position:sticky;top:0;z-index:5;background:var(--teal);color:#fff;padding:12px max(4vw,16px);display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+.bar a{color:#fff}
+.bar label{display:flex;gap:6px;align-items:center;font-weight:700;font-size:15px}
+.bar select{border-radius:10px;border:0;padding:6px 8px;color:var(--ink)}
+.btn{border:0;border-radius:12px;padding:10px 18px;font-weight:800;background:var(--coral);color:#fff;cursor:pointer;min-height:44px}
+.sp{flex:1}
+.sheet{background:#fff;max-width:210mm;margin:18px auto;padding:14mm 14mm 16mm;box-shadow:0 2px 16px rgba(0,0,0,.08)}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;border-bottom:3px solid var(--coral);padding-bottom:8px;margin-bottom:12px}
+.head h1{font-size:24px}
+.head .meta{font-size:13px;color:var(--muted);text-align:right}
+.intro{font-size:14px;color:var(--muted);margin:0 0 12px}
+h2{font-size:18px;margin:18px 0 8px;color:var(--teal)}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);text-align:left;padding:4px 6px;border-bottom:2px solid var(--line)}
+td{vertical-align:top;padding:7px 6px;border-bottom:1px solid var(--line)}
+tr{break-inside:avoid;page-break-inside:avoid}
+.n{width:7mm;font-weight:800;color:var(--muted);font-size:13px}
+.was{width:38mm;font-size:13px}
+.was s{color:var(--bad);text-decoration-thickness:1.5px;word-break:break-word}
+.was .tp{display:block;color:var(--muted);font-size:11px;margin-top:3px;line-height:1.25}
+.ok{font-size:16px;font-weight:700}
+.ok u{text-decoration:none;background:#ffe9a8;border-radius:3px;padding:0 2px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.ru{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.why{display:block;font-size:12px;color:var(--muted);font-weight:600;margin-top:2px}
+.lines{margin-top:6px;background:repeating-linear-gradient(to bottom,transparent 0,transparent calc(var(--lh) - 1px),#b9b0aa calc(var(--lh) - 1px),#b9b0aa var(--lh));height:calc(var(--lh) * var(--n))}
+:root{--lh:9.5mm;--n:2}
+.words{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px}
+.w{break-inside:avoid;padding-bottom:4px}
+.w b{font-size:17px}.w s{color:var(--bad);font-size:13px;margin-left:6px}
+.w .lines{--n:2}
+.end{margin-top:16px;font-size:13px;color:var(--muted);text-align:center}
+.empty{padding:40px 0;text-align:center;font-size:18px}
+@page{size:A4;margin:12mm}
+@media print{
+ body{background:#fff}
+ .bar{display:none}
+ .sheet{box-shadow:none;margin:0;max-width:none;padding:0}
+ *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+@media (max-width:600px){.sheet{padding:16px 12px}.was{width:26mm}.words{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="bar">
+ <a href="./#mist">← В сад</a>
+ <span class="sp"></span>
+ <label>Сколько <select id="cnt"><option value="12">12</option><option value="20" selected>20</option><option value="40">40</option><option value="999">все</option></select></label>
+ <label>Строк для письма <select id="ln"><option>1</option><option selected>2</option><option>3</option></select></label>
+ <label><input type="checkbox" id="why" checked> объяснения</label>
+ <label><input type="checkbox" id="old"> и старые ошибки</label>
+ <button class="btn" id="pr">🖨 Печать</button>
+</div>
+<div class="sheet" id="sheet"><div class="empty">Собираю ваши ошибки…</div></div>
+
+<script src="data/base.js"></script>
+<script src="data/lessons.js"></script>
+<script src="data/sync.js"></script>
+<script>LESSON_FILES.forEach(f=>document.write('<script src="data/'+f+'"><\/script>'))</script>
+<script src="js/mistakes.js"></script>
+<script>
+const KEY="mariaEnglish.v1",CODE_KEY="mariaEnglish.code";
+const $=s=>document.querySelector(s);
+const topicOf=id=>TOPICS.find(t=>t.id===id)||{ru:""};
+let st={ex:{}};
+try{const l=JSON.parse(localStorage.getItem(KEY)||"null");if(l&&l.ex)st=l}catch(e){}
+const fmt=d=>d.toLocaleDateString("ru-RU",{day:"numeric",month:"long",year:"numeric"});
+
+function merge(a,b){const ex=Object.assign({},a.ex||{});Object.entries(b.ex||{}).forEach(([k,v])=>{if(!ex[k]||(v.n||0)>(ex[k].n||0)||((v.n||0)===(ex[k].n||0)&&(v.at||0)>(ex[k].at||0)))ex[k]=v});return Object.assign({},a,{ex})}
+async function pull(){
+ let code="";try{code=new URLSearchParams(location.search).get("u")||localStorage.getItem(CODE_KEY)||""}catch(e){}
+ if(!code||typeof SYNC_URL!=="string")return;
+ try{const r=await fetch(SYNC_URL.replace(/\/$/,"")+"/p/"+encodeURIComponent(code),{cache:"no-store"});if(r.ok){const t=(await r.text()).trim();if(t){const d=JSON.parse(t);if(d&&d.ex)st=merge(st,d)}}}catch(e){}
+}
+
+function build(){
+ const showOld=$("#old").checked,max=+$("#cnt").value,why=$("#why").checked;
+ document.documentElement.style.setProperty("--n",$("#ln").value);
+ const recs=EX.filter(e=>{const r=st.ex[e.id];return r&&r.bad>0&&(showOld||r.last===false)});
+ recs.sort((a,b)=>{const A=st.ex[a.id],B=st.ex[b.id];return ((A.last===false)?0:1)-((B.last===false)?0:1)||(B.bad-A.bad)||((B.at||0)-(A.at||0))});
+ const seen=new Set(),rows=[];
+ recs.forEach(e=>MZ.entries(e,st.ex[e.id]).forEach(x=>{const k=MZ.plain(x.html);if(!seen.has(k)){seen.add(k);rows.push(x)}}));
+ const shown=rows.slice(0,max);
+ const allRows=[];EX.filter(e=>st.ex[e.id]&&st.ex[e.id].bad>0).forEach(e=>MZ.entries(e,st.ex[e.id]).forEach(x=>allRows.push(x)));
+ const sp=[],spSeen=new Set();MZ.spelling(allRows.flatMap(x=>x.pairs||[])).forEach(([w,r])=>{if(!spSeen.has(r)){spSeen.add(r);sp.push([w,r])}});
+ const total=EX.filter(e=>st.ex[e.id]&&st.ex[e.id].last===false).length;
+ let h=`<div class="head"><div><h1>Мои ошибки · прописи</h1></div><div class="meta">Maria's English Garden 🌸<br>${fmt(new Date())}</div></div>`;
+ if(!shown.length){h+=`<div class="empty">${showOld?"Ошибок пока нет.":"Сейчас ошибок нет — сад цветёт! 🌸<br><small>Отметьте «и старые ошибки», чтобы прописать и прошлые.</small>"}</div>`;$("#sheet").innerHTML=h;return}
+ h+=`<p class="intro">Только то, где была ошибка: слева — как вы ответили, справа — как правильно. Пропишите правильный вариант рукой${$("#ln").value>1?" "+$("#ln").value+" раза":""}. Выделенное — то самое место.${total>shown.length&&!showOld?"":""}</p>`;
+ h+=`<table><thead><tr><th class="n">№</th><th class="was">Было</th><th>Правильно — пропишите</th></tr></thead><tbody>`;
+ const whySeen=new Set();
+ shown.forEach((x,i)=>{const w1=whySeen.has(x.id)?"":x.why;whySeen.add(x.id);
+  const was=(x.pairs||[]).filter(p=>p[0]).map(p=>`<s>${MZ.esc(p[0])}</s>`).join("<br>")||(x.note?MZ.esc(x.note):"");
+  h+=`<tr><td class="n">${i+1}</td><td class="was">${was}<span class="tp">${MZ.esc(topicOf(x.t).ru)}</span></td><td><div class="ok">${x.ru?`<span class="ru">${MZ.esc(x.ru)}</span>`:""}${x.html}</div>${why&&w1?`<span class="why">${MZ.esc(w1)}</span>`:""}<div class="lines"></div></td></tr>`;
+ });
+ h+=`</tbody></table>`;
+ if(sp.length){h+=`<h2>Слова с опечатками — напишите по 5 раз</h2><div class="words">${sp.map(([w,r])=>`<div class="w"><b>${MZ.esc(r)}</b><s>${MZ.esc(w)}</s><div class="lines"></div></div>`).join("")}</div>`}
+ h+=`<p class="end">Прописали? Загляните в «Работу над ошибками» на сайте — ответьте правильно, и ошибка уйдёт из сада. ${rows.length>shown.length?`Ещё ${rows.length-shown.length} — в следующий раз.`:""}</p>`;
+ $("#sheet").innerHTML=h;
+}
+["#cnt","#ln","#why","#old"].forEach(s=>$(s).addEventListener("change",build));
+$("#pr").onclick=()=>window.print();
+build();pull().then(build);
+</script>
+</body>
+</html>

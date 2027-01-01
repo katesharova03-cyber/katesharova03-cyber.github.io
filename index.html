@@ -238,6 +238,7 @@ textarea{width:100%;min-height:80px;border:2px solid var(--line);border-radius:1
    <div class="card">
     <div><h3>Работа над ошибками</h3><p class="muted small" id="revTxt" style="margin:6px 0 0"></p></div>
     <button class="btn alt" id="goRev">Исправить ошибки</button>
+    <a class="small" href="print.html" target="_blank" rel="noopener" id="prLink">🖨 Прописи: распечатать свои ошибки</a>
    </div>
   </div>
   <div id="bkBox" hidden></div>
@@ -294,9 +295,11 @@ textarea{width:100%;min-height:80px;border:2px solid var(--line);border-radius:1
 <script src="data/lessons.js"></script>
 <script src="data/sync.js"></script>
 <script>LESSON_FILES.forEach(f=>document.write('<script src="data/'+f+'"><\/script>'))</script>
+<script src="js/mistakes.js"></script>
 <script>
 /* Данные уроков — в data/base.js, data/lessons.js и data/ГГГГ-ММ-ДД.js */
 /* ========================= СОСТОЯНИЕ ========================= */
+MZ.remember(EX);
 const KEY="mariaEnglish.v1";
 let st={ex:{},sessions:[],words:[],log:[]};
 try{const s=localStorage.getItem(KEY);if(s)st=Object.assign(st,JSON.parse(s))}catch(e){}
@@ -400,7 +403,7 @@ const gro=new ResizeObserver(drawGarden);gro.observe(gsvg);
 function renderHome(){
  $("#topics").innerHTML=TOPICS.map(t=>{const s=topicStats(t.id);return `<button class="topic" data-topic="${t.id}"><b>${esc(t.ru)}</b><span class="en">${esc(t.en)} · ${s.n} заданий</span><div class="meter"><i style="width:${Math.round(s.m*100)}%"></i></div><span><span class="chip ${STATUS[s.status][1]}">${STATUS[s.status][0]}</span>${isNew(t)&&s.status==="new"?' <span class="chip newc">новое</span>':""}${t.book?' <span class="chip">📘 учебник</span>':""}</span></button>`}).join("");
  const m=mistakes().length;
- $("#revTxt").textContent=m?`Сейчас ${m} ${plural(m,"задание","задания","заданий")} с ошибкой ждут повторения.`:"Ошибок пока нет — отлично! Они появятся здесь, если что-то не получится.";
+ $("#revTxt").textContent=m?`Сейчас ${m} ${plural(m,"задание","задания","заданий")} с ошибкой. За раз — по 8, и только предложения, где была ошибка.`:"Ошибок пока нет — отлично! Они появятся здесь, если что-то не получится.";
  $("#goRev").disabled=!m;
  const c=$("#mcnt");c.hidden=!m;c.textContent=m;
  const last=st.sessions[st.sessions.length-1];
@@ -431,8 +434,8 @@ function fillQ(q,arr){let i=0;return q.replace(/___/g,()=>arr[i++]||"___")}
 function renderMist(){
  const m=mistakes(),el=$("#mist");
  const gaps=TOPICS.map(t=>[t,topicStats(t.id)]).filter(x=>x[1].gap);
- let h=`<div class="row" style="justify-content:space-between"><h2>Мои ошибки</h2>${m.length?`<button class="btn" id="mGo">Исправить все (${m.length})</button>`:""}</div>`;
- h+=`<p class="muted" style="margin:0">Здесь задания, где был неверный ответ. Когда ответите правильно при повторе, ошибка исчезнет. Все ошибки также сохраняются в истории.</p>`;
+ let h=`<div class="row" style="justify-content:space-between"><h2>Мои ошибки</h2>${m.length?`<div class="row"><a class="btn alt" href="print.html" target="_blank" rel="noopener">🖨 Прописи для печати</a><button class="btn" id="mGo">Исправить ${m.length>8?"8 из "+m.length:"все ("+m.length+")"}</button></div>`:""}</div>`;
+ h+=`<p class="muted" style="margin:0">Здесь задания, где был неверный ответ. В повторе из длинного текста остаются только предложения с ошибкой. Ответили правильно — ошибка исчезнет. «Прописи» — таблица только ваших ошибок, чтобы распечатать и прописать рукой.</p>`;
  if(!m.length)h+=`<div class="empty">Ошибок нет. Сад цветёт!</div>`;
  else{
   if(gaps.length)h+=`<div class="card"><h3>Темы с пробелами</h3><div class="chips" style="margin-top:10px">${gaps.map(([t,s])=>`<a href="#" data-topic="${t.id}">${esc(t.ru)} · ${s.gap}</a>`).join("")}</div></div>`;
@@ -561,7 +564,7 @@ $("#lx").onclick=()=>finish(true);
 function startSession(mode,tid){
  let list=[],title="";
  if(mode==="topic"){list=shuffle(EX.filter(e=>e.t===tid)).slice(0,12);title=topicOf(tid).ru}
- else if(mode==="review"){list=shuffle(mistakes()).slice(0,12);title="Работа над ошибками"}
+ else if(mode==="review"){list=shuffle(mistakes()).slice(0,8);title="Работа над ошибками"}
  else{
   const mis=shuffle(mistakes()).slice(0,3);
   const unseen=EX.filter(e=>!st.ex[e.id]);
@@ -577,6 +580,7 @@ function startSession(mode,tid){
 }
 function openSession(o){
  if(!o.list.length)return;
+ if(o.mode!=="topic")o.list=o.list.map(e=>st.ex[e.id]&&st.ex[e.id].last===false?MZ.mini(e,st.ex[e.id].given):e);
  S=Object.assign({i:0,ok:0,done:0},o);
  $("#lesson").hidden=false;document.body.style.overflow="hidden";
  renderStep();
@@ -696,7 +700,7 @@ const E={
   chk.onclick=()=>{if(S.cur.answered)return;S.cur.answered=true;let ok=true;const notes=[],given=[];
    ins.forEach((inp,n)=>{const v=inp.value.trim(),nv=norm(v),good=gaps[n].some(a=>norm(a)===nv);given.push(v);inp.readOnly=true;inp.classList.add(good?"ok":"no");
     if(!good){ok=false;const near=gaps[n].some(a=>lev(norm(a),nv)<=1);inp.insertAdjacentHTML("afterend",`<b class="czfix">${esc(gaps[n][0])}</b>`);notes.push(`«${v}» → ${gaps[n][0]}${near?" (опечатка)":""}`)}});
-   chk.hidden=true;record(e,ok,given.join(" / "));feedback(ok,e,ok?"":"Ваши ошибки: "+notes.join("; "))};
+   chk.hidden=true;record(e,ok,MZ.fullGiven(e,given).join(" / "));feedback(ok,e,ok?"":"Ваши ошибки: "+notes.join("; "))};
  }
 };
 function dragify(chip,onDrop,onTap){
